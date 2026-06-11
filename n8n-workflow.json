@@ -1,0 +1,510 @@
+{
+  "name": "Opportunity OS",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "opportunity-os",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e4a2cd3e-7a52-4751-863a-bb9640498a44",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "notes": "Triggers the workflow when a POST request containing opportunity metadata is received.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "model",
+              "value": "gpt-4o-mini"
+            },
+            {
+              "name": "apiUrl",
+              "value": "https://api.openai.com/v1/chat/completions"
+            },
+            {
+              "name": "reviewSensitivity",
+              "value": "medium"
+            },
+            {
+              "name": "workflow_version",
+              "value": "1.0.0"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c3e4a2cd-7a52-4751-863a-bb9640498a44",
+      "name": "Provider Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [
+        180,
+        240
+      ],
+      "notes": "Define workflow-level configurations such as the LLM model, API Base URL, sensitivity, and package version.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const rawText = $input.item.json.opportunity_text || '';\nconst rawType = $input.item.json.opportunity_type || '';\nconst rawSource = $input.item.json.source_channel || '';\nconst rawTone = $input.item.json.preferred_tone || '';\nconst rawProfile = $input.item.json.user_profile || '';\nconst rawGoals = $input.item.json.user_goals || '';\nconst rawConstraints = $input.item.json.user_constraints || '';\nconst rawUrgency = $input.item.json.urgency_hint || '';\nconst rawUrl = $input.item.json.opportunity_url || '';\n\n// Trim inputs and ensure they are strings\nconst opportunity_text = typeof rawText === 'string' ? rawText.trim() : String(rawText).trim();\nconst user_profile = typeof rawProfile === 'string' ? rawProfile.trim() : (rawProfile != null ? String(rawProfile).trim() : '');\nconst user_goals = typeof rawGoals === 'string' ? rawGoals.trim() : (rawGoals != null ? String(rawGoals).trim() : '');\nconst user_constraints = typeof rawConstraints === 'string' ? rawConstraints.trim() : (rawConstraints != null ? String(rawConstraints).trim() : '');\nconst urgency_hint = typeof rawUrgency === 'string' ? rawUrgency.trim() : (rawUrgency != null ? String(rawUrgency).trim() : '');\nconst opportunity_url = typeof rawUrl === 'string' ? rawUrl.trim() : (rawUrl != null ? String(rawUrl).trim() : '');\n\n// Normalize enums\nconst allowedTypes = ['job', 'internship', 'freelance', 'project', 'research', 'hackathon', 'referral', 'collaboration', 'other'];\nconst opportunity_type = allowedTypes.includes(String(rawType).trim().toLowerCase()) \n  ? String(rawType).trim().toLowerCase() \n  : 'other';\n\nconst allowedChannels = ['linkedin', 'email', 'whatsapp', 'telegram', 'discord', 'slack', 'portal', 'website', 'referral', 'other'];\nconst source_channel = allowedChannels.includes(String(rawSource).trim().toLowerCase()) \n  ? String(rawSource).trim().toLowerCase() \n  : 'other';\n\nconst allowedTones = ['neutral', 'professional', 'concise'];\nconst preferred_tone = allowedTones.includes(String(rawTone).trim().toLowerCase()) \n  ? String(rawTone).trim().toLowerCase() \n  : 'neutral';\n\nreturn {\n  json: {\n    opportunity_text,\n    opportunity_type,\n    source_channel,\n    user_profile,\n    user_goals,\n    user_constraints,\n    preferred_tone,\n    urgency_hint,\n    opportunity_url\n  }\n};"
+      },
+      "id": "249826fb-bdc6-43b8-a773-ce6a1005a7be",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $input.item.json;\nlet isValid = true;\nlet validationError = '';\nlet opportunity_text = input.opportunity_text || '';\nlet warning = '';\n\nif (!opportunity_text) {\n  isValid = false;\n  validationError = 'Opportunity text missing or empty.';\n} else if (opportunity_text.length < 30) {\n  isValid = false;\n  validationError = 'Opportunity text is too short. It must be at least 30 characters.';\n}\n\nif (opportunity_text.length > 12000) {\n  opportunity_text = opportunity_text.substring(0, 12000);\n  warning = 'Opportunity text truncated to 12000 characters.';\n}\n\nreturn {\n  json: {\n    isValid,\n    validationError,\n    warning,\n    opportunity_text,\n    opportunity_type: input.opportunity_type,\n    source_channel: input.source_channel,\n    user_profile: input.user_profile,\n    user_goals: input.user_goals,\n    user_constraints: input.user_constraints,\n    preferred_tone: input.preferred_tone,\n    urgency_hint: input.urgency_hint,\n    opportunity_url: input.opportunity_url\n  }\n};"
+      },
+      "id": "52fb2987-a25d-4f1e-8fe5-312948bb95b3",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.isValid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "d04a60b9-5df9-42b7-8494-df7fa56a29be",
+      "name": "If Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $input.item.json;\nconst model = $('Provider Config').first().json.model || 'gpt-4o-mini';\n\nconst _debug_payload = {\n  model: model,\n  temperature: 0.1,\n  messages: [\n    {\n      role: \"system\",\n      content: \"[[PASTE_OPPORTUNITY_EXTRACTION_SYSTEM_PROMPT_HERE]]\"\n    },\n    {\n      role: \"user\",\n      content: `[[PASTE_OPPORTUNITY_EXTRACTION_USER_PROMPT_TEMPLATE_HERE]]\\n\\nOpportunity Type: ${input.opportunity_type}\\nSource Channel: ${input.source_channel}\\nOpportunity Text:\\n${input.opportunity_text}`\n    }\n  ]\n};\n\nreturn {\n  json: {\n    ...input,\n    _debug_payload\n  }\n};"
+      },
+      "id": "a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6",
+      "name": "Prep Extraction Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        140
+      ],
+      "notes": "Assembles system/user messages into a single request object to cleanly package prompts before AI extraction.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Provider Config').item.json.apiUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json._debug_payload }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "LLM API Key (Header Auth)"
+        }
+      },
+      "id": "761664d9-952a-4a25-832f-a9cbef87c2cf",
+      "name": "AI: Extract Opportunity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1160,
+        140
+      ],
+      "onError": "continueRegularOutput",
+      "settings": {
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000
+      },
+      "notes": "Call standard LLM chat completion API to parse key opportunity fields into structured details.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json;\nlet opportunity_summary = '';\nlet opportunity_type = '';\nlet key_requirements = [];\nlet missing_or_unclear_details = [];\nlet red_flags = [];\nlet deadline_signal = 'none';\nlet extraction_needs_review = true;\nlet extraction_review_reason = 'Failed to parse AI output.';\nlet parseError = false;\nlet parseErrorMsg = '';\nlet extraction_raw_response = '';\n\nconst original_text = $('Validate Input').first().json.opportunity_text || '';\nconst original_type = $('Validate Input').first().json.opportunity_type || 'other';\n\ntry {\n  if (!item || item.error || !item.choices || !item.choices[0] || !item.choices[0].message || !item.choices[0].message.content) {\n    throw new Error('Invalid or empty LLM response');\n  }\n\n  let content = item.choices[0].message.content;\n  extraction_raw_response = content;\n\n  if (content.includes('```json')) {\n    content = content.split('```json')[1].split('```')[0].trim();\n  } else if (content.includes('```')) {\n    content = content.split('```')[1].split('```')[0].trim();\n  } else {\n    content = content.trim();\n  }\n\n  const parsed = JSON.parse(content);\n\n  opportunity_summary = typeof parsed.opportunity_summary === 'string' ? parsed.opportunity_summary.trim() : '';\n  opportunity_type = typeof parsed.opportunity_type === 'string' ? parsed.opportunity_type.trim().toLowerCase() : '';\n  \n  const normalizeArray = (arr) => {\n    if (Array.isArray(arr)) {\n      return arr.map(i => typeof i === 'string' ? i.trim() : String(i).trim()).filter(Boolean);\n    }\n    return [];\n  };\n\n  key_requirements = normalizeArray(parsed.key_requirements);\n  missing_or_unclear_details = normalizeArray(parsed.missing_or_unclear_details);\n  red_flags = normalizeArray(parsed.red_flags);\n  \n  const allowedDeadlines = ['clear', 'unclear', 'urgent', 'none'];\n  const rawDeadline = typeof parsed.deadline_signal === 'string' ? parsed.deadline_signal.trim().toLowerCase() : 'none';\n  deadline_signal = allowedDeadlines.includes(rawDeadline) ? rawDeadline : 'none';\n\n  extraction_needs_review = typeof parsed.extraction_needs_review === 'boolean' ? parsed.extraction_needs_review : true;\n  extraction_review_reason = typeof parsed.extraction_review_reason === 'string' ? parsed.extraction_review_reason.trim() : '';\n\n  if (!opportunity_summary) {\n    opportunity_summary = 'Opportunity extracted without a summary.';\n  }\n} catch (e) {\n  parseError = true;\n  parseErrorMsg = e.message;\n  opportunity_summary = 'Failed to extract opportunity details automatically.';\n  opportunity_type = original_type;\n  extraction_needs_review = true;\n  extraction_review_reason = 'Structured extraction failed and needs manual review.';\n}\n\nconst validateNode = $('Validate Input').first().json;\n\nreturn {\n  json: {\n    opportunity_text: validateNode.opportunity_text || '',\n    source_channel: validateNode.source_channel || 'other',\n    user_profile: validateNode.user_profile || '',\n    user_goals: validateNode.user_goals || '',\n    user_constraints: validateNode.user_constraints || '',\n    preferred_tone: validateNode.preferred_tone || 'neutral',\n    urgency_hint: validateNode.urgency_hint || '',\n    opportunity_url: validateNode.opportunity_url || '',\n    opportunity_summary,\n    opportunity_type: opportunity_type || original_type,\n    key_requirements,\n    missing_or_unclear_details,\n    red_flags,\n    deadline_signal,\n    extraction_needs_review,\n    extraction_review_reason,\n    \n    // Standardized debug fields with _debug_ prefix\n    _debug_extraction_parse_error: parseError,\n    _debug_extraction_parse_error_msg: parseErrorMsg,\n    _debug_extraction_raw_response: extraction_raw_response\n  }\n};"
+      },
+      "id": "a5e982c7-e314-41d3-a3d8-e1c9bbf62e3d",
+      "name": "Parse Opportunity Extraction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $input.item.json;\nconst model = $('Provider Config').first().json.model || 'gpt-4o-mini';\n\nconst _debug_payload = {\n  model: model,\n  temperature: 0.1,\n  messages: [\n    {\n      role: \"system\",\n      content: \"[[PASTE_FIT_ANALYSIS_SYSTEM_PROMPT_HERE]]\"\n    },\n    {\n      role: \"user\",\n      content: `[[PASTE_FIT_ANALYSIS_USER_PROMPT_TEMPLATE_HERE]]\\n\\nExtracted Opportunity Details:\\n- Summary: ${input.opportunity_summary}\\n- Type: ${input.opportunity_type}\\n- Key Requirements: ${JSON.stringify(input.key_requirements)}\\n- Missing or Unclear Details: ${JSON.stringify(input.missing_or_unclear_details)}\\n- Red Flags: ${JSON.stringify(input.red_flags)}\\n- Deadline Signal: ${input.deadline_signal}\\n\\nUser Profile Context:\\n- Profile: ${input.user_profile}\\n- Goals: ${input.user_goals}\\n- Constraints: ${input.user_constraints}\\n- Urgency Hint: ${input.urgency_hint}\\n- Preferred Tone: ${input.preferred_tone}`\n    }\n  ]\n};\n\nreturn {\n  json: {\n    ...input,\n    _debug_payload\n  }\n};"
+      },
+      "id": "f6e5d4c3-b2a1-0f9e-8d7c-6b5a4f3e2d1c",
+      "name": "Prep Fit Analysis Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        140
+      ],
+      "notes": "Assembles structured extraction outputs and user profile data into the final fit analysis request object.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Provider Config').item.json.apiUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json._debug_payload }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "LLM API Key (Header Auth)"
+        }
+      },
+      "id": "e674b998-dce2-4752-bfcb-96d552c5c994",
+      "name": "AI: Assess Fit and Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        1820,
+        140
+      ],
+      "onError": "continueRegularOutput",
+      "settings": {
+        "retryOnFail": true,
+        "maxTries": 3,
+        "waitBetweenTries": 5000
+      },
+      "notes": "Evaluate how well this opportunity aligns with user profile & goals, and plan follow-up suggestions.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json;\nlet fit_assessment = 'unclear';\nlet fit_reason = 'Could not assess fit reliably.';\nlet recommended_next_steps = [];\nlet application_assets_needed = [];\nlet follow_up_suggestion = '';\nlet priority_level = 'low';\nlet fit_needs_review = true;\nlet fit_review_reason = 'Failed to parse AI fit response.';\nlet parseError = false;\nlet parseErrorMsg = '';\nlet fit_raw_response = '';\n\ntry {\n  if (!item || item.error || !item.choices || !item.choices[0] || !item.choices[0].message || !item.choices[0].message.content) {\n    throw new Error('Invalid or empty LLM response');\n  }\n\n  let content = item.choices[0].message.content;\n  fit_raw_response = content;\n\n  if (content.includes('```json')) {\n    content = content.split('```json')[1].split('```')[0].trim();\n  } else if (content.includes('```')) {\n    content = content.split('```')[1].split('```')[0].trim();\n  } else {\n    content = content.trim();\n  }\n\n  const parsed = JSON.parse(content);\n\n  const rawFit = typeof parsed.fit_assessment === 'string' ? parsed.fit_assessment.trim().toLowerCase() : 'unclear';\n  const allowedFit = ['strong_fit', 'partial_fit', 'weak_fit', 'unclear'];\n  fit_assessment = allowedFit.includes(rawFit) ? rawFit : 'unclear';\n\n  fit_reason = typeof parsed.fit_reason === 'string' ? parsed.fit_reason.trim() : 'Could not assess fit reliably.';\n  \n  const normalizeArray = (arr) => {\n    if (Array.isArray(arr)) {\n      return arr.map(i => typeof i === 'string' ? i.trim() : String(i).trim()).filter(Boolean);\n    }\n    return [];\n  };\n\n  recommended_next_steps = normalizeArray(parsed.recommended_next_steps);\n  application_assets_needed = normalizeArray(parsed.application_assets_needed);\n  follow_up_suggestion = typeof parsed.follow_up_suggestion === 'string' ? parsed.follow_up_suggestion.trim() : '';\n\n  const rawPriority = typeof parsed.priority_level === 'string' ? parsed.priority_level.trim().toLowerCase() : 'low';\n  const allowedPriority = ['high', 'medium', 'low'];\n  priority_level = allowedPriority.includes(rawPriority) ? rawPriority : 'low';\n\n  fit_needs_review = typeof parsed.fit_needs_review === 'boolean' ? parsed.fit_needs_review : true;\n  fit_review_reason = typeof parsed.fit_review_reason === 'string' ? parsed.fit_review_reason.trim() : '';\n\n} catch (e) {\n  parseError = true;\n  parseErrorMsg = e.message;\n  fit_assessment = 'unclear';\n  fit_reason = 'Could not assess fit reliably.';\n  recommended_next_steps = [];\n  application_assets_needed = [];\n  follow_up_suggestion = '';\n  priority_level = 'low';\n  fit_needs_review = true;\n  fit_review_reason = 'Fit analysis parsing failed and needs manual review.';\n}\n\nconst extractNode = $('Parse Opportunity Extraction').first().json;\n\nreturn {\n  json: {\n    opportunity_text: extractNode.opportunity_text || '',\n    opportunity_type: extractNode.opportunity_type || 'other',\n    source_channel: extractNode.source_channel || 'other',\n    user_profile: extractNode.user_profile || '',\n    user_goals: extractNode.user_goals || '',\n    user_constraints: extractNode.user_constraints || '',\n    preferred_tone: extractNode.preferred_tone || 'neutral',\n    urgency_hint: extractNode.urgency_hint || '',\n    opportunity_url: extractNode.opportunity_url || '',\n    opportunity_summary: extractNode.opportunity_summary || '',\n    key_requirements: extractNode.key_requirements || [],\n    missing_or_unclear_details: extractNode.missing_or_unclear_details || [],\n    red_flags: extractNode.red_flags || [],\n    deadline_signal: extractNode.deadline_signal || 'none',\n    extraction_needs_review: extractNode.extraction_needs_review,\n    extraction_review_reason: extractNode.extraction_review_reason,\n    _debug_extraction_parse_error: extractNode._debug_extraction_parse_error || false,\n    _debug_extraction_parse_error_msg: extractNode._debug_extraction_parse_error_msg || '',\n    _debug_extraction_raw_response: extractNode._debug_extraction_raw_response || '',\n    fit_assessment,\n    fit_reason,\n    recommended_next_steps,\n    application_assets_needed,\n    follow_up_suggestion,\n    priority_level,\n    fit_needs_review,\n    fit_review_reason,\n    \n    // Standardized debug fields with _debug_ prefix\n    _debug_fit_parse_error: parseError,\n    _debug_fit_parse_error_msg: parseErrorMsg,\n    _debug_fit_raw_response: fit_raw_response\n  }\n};"
+      },
+      "id": "1db2a3e7-3f9b-4cd3-8ab3-ee97bbf62e74",
+      "name": "Parse Fit Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $input.item.json;\nconst missing = Array.isArray(input.missing_or_unclear_details) ? [...input.missing_or_unclear_details] : [];\nconst sourceText = (input.opportunity_text || '').toLowerCase();\nconst summaryText = (input.opportunity_summary || '').toLowerCase();\nconst type = input.opportunity_type || 'other';\n\nconst containsAny = (text, words) => words.some(w => text.includes(w));\n\n// A. Refined Check for Company / Organization Identity\nif (['job', 'internship', 'research', 'hackathon'].includes(type)) {\n  const companyIndicators = ['company', 'startup', 'organization', 'agency', 'employer', 'hiring entity', 'firm', 'corporation', 'inc.', 'ltd', 'llc', 'co.'];\n  const hasCompanyRef = containsAny(sourceText, companyIndicators);\n  const hasPrepositionAt = /\\bat\\s+[A-Z][a-zA-Z0-9]*/.test(input.opportunity_text);\n  \n  if (!hasCompanyRef && !hasPrepositionAt && !summaryText.includes('company') && !summaryText.includes('organization')) {\n    if (!missing.includes('Company or organization identity')) {\n      missing.push('Company or organization identity');\n    }\n  }\n}\n\n// B. Softer Compensation check based on sensitivity configuration\nif (['job', 'internship', 'freelance'].includes(type)) {\n  const compIndicators = ['stipend', 'salary', 'compensation', 'paid', 'unpaid', 'equity', 'rate', 'budget'];\n  const hasCompRef = containsAny(sourceText, compIndicators);\n  const hasCompNum = /\\b(inr|usd|rs|stipend|salary|budget|pay|paying|\\$|\u00a3|\u20ac)\\b/i.test(sourceText) && /\\b\\d+\\b/.test(sourceText);\n  \n  // Retrieve sensitivity from configuration\n  const config = $('Provider Config').first().json;\n  const sensitivity = (config.reviewSensitivity || 'medium').toLowerCase();\n  \n  if (sensitivity === 'high') {\n    // High sensitivity strictly requires both keyword and figures\n    if (!hasCompRef || !hasCompNum) {\n      if (!missing.includes('Clear compensation or stipend terms')) {\n        missing.push('Clear compensation or stipend terms');\n      }\n    }\n  } else {\n    // Medium / Low sensitivity: presence of terms like 'paid' or 'stipend' is sufficient\n    if (!hasCompRef) {\n      if (!missing.includes('Clear compensation or stipend terms')) {\n        missing.push('Clear compensation or stipend terms');\n      }\n    }\n  }\n}\n\n// C. Check for Location / Remote work terms\nif (['job', 'internship', 'research'].includes(type)) {\n  const locationIndicators = ['remote', 'hybrid', 'on-site', 'onsite', 'office', 'location', 'bangalore', 'hyderabad', 'delhi', 'mumbai', 'pune'];\n  if (!containsAny(sourceText, locationIndicators)) {\n    if (!missing.includes('Location or work mode requirements')) {\n      missing.push('Location or work mode requirements');\n    }\n  }\n}\n\n// D. Check for Duration / Commitment for contract work\nif (['internship', 'freelance', 'project'].includes(type)) {\n  const durationIndicators = ['month', 'week', 'hour', 'duration', 'term', 'period', 'timeline'];\n  if (!containsAny(sourceText, durationIndicators)) {\n    if (!missing.includes('Duration or time commitment details')) {\n      missing.push('Duration or time commitment details');\n    }\n  }\n}\n\n// E. Check for Eligibility / Requirements\nif (['job', 'internship', 'research', 'hackathon'].includes(type)) {\n  const eligIndicators = ['eligible', 'requirement', 'qualification', 'degree', 'visa', 'work authorization', 'year', 'graduate', 'student'];\n  if (!containsAny(sourceText, eligIndicators) && input.key_requirements.length === 0) {\n    if (!missing.includes('Eligibility or qualification criteria')) {\n      missing.push('Eligibility or qualification criteria');\n    }\n  }\n}\n\n// Calculate internal source quality\nlet source_quality = 'high';\nif (input.opportunity_text.length < 150) {\n  source_quality = 'low';\n} else {\n  const scamWords = ['registration fee', 'pay to secure', 'earn 1 lakh', 'earn up to', 'limited slots today', 'secure your seat'];\n  const hasScamSignals = containsAny(sourceText, scamWords);\n  const missingCount = missing.length;\n  if (hasScamSignals || missingCount > 3) {\n    source_quality = 'low';\n  } else if (missingCount > 1 || input.opportunity_text.length < 300) {\n    source_quality = 'medium';\n  }\n}\n\n// Calculate internal confidence band\nlet confidence_band = 'high';\nconst parseError = input._debug_extraction_parse_error || input._debug_fit_parse_error;\nif (parseError) {\n  confidence_band = 'low';\n} else if (missing.length > 2 || input.extraction_needs_review || input.fit_needs_review || source_quality === 'low') {\n  confidence_band = 'medium';\n}\n\nreturn {\n  json: {\n    ...input,\n    missing_or_unclear_details: missing,\n    _debug_source_quality: source_quality,\n    _debug_confidence_band: confidence_band\n  }\n};"
+      },
+      "id": "fdfc4cb3-8bb3-ee97-bbf6-e674b998fdfc",
+      "name": "Identify Missing Critical Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        140
+      ],
+      "notes": "Runs deterministic code patterns to ensure all critical variables required for review are populated.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const input = $input.item.json;\nconst reasons = [];\n\nconst sourceText = (input.opportunity_text || '').toLowerCase();\nconst summaryText = (input.opportunity_summary || '').toLowerCase();\nconst fitReasonText = (input.fit_reason || '').toLowerCase();\nconst followUpText = (input.follow_up_suggestion || '').toLowerCase();\n\n// Retrieve sensitivity from configuration\nconst config = $('Provider Config').first().json;\nconst sensitivity = (config.reviewSensitivity || 'medium').toLowerCase();\n\n// 1. Parsing & Technical failures - always trigger review\nif (input._debug_extraction_parse_error || input._debug_fit_parse_error || input.extraction_needs_review || input.fit_needs_review) {\n  reasons.push(\"The workflow could not process this opportunity reliably.\");\n}\n\n// 2. Deadline & Urgency Risk (Category 3)\nconst urgencyWords = ['urgent', 'asap', 'apply now', 'today', 'tomorrow', 'this week', 'by friday', 'closing soon'];\nconst hasUrgencySignal = urgencyWords.some(word => sourceText.includes(word)) || (input.urgency_hint || '').trim().length > 0;\nconst deadlineUnclear = input.deadline_signal === 'unclear' || input.deadline_signal === 'none';\nconst hasDeadlineMissing = input.missing_or_unclear_details.some(d => d.toLowerCase().includes('deadline') || d.toLowerCase().includes('timeline'));\n\nif (hasUrgencySignal) {\n  if (sensitivity === 'high' && (deadlineUnclear || hasDeadlineMissing)) {\n    reasons.push(\"Deadline appears urgent but is unclear.\");\n  } else if (sensitivity === 'medium' && deadlineUnclear) {\n    reasons.push(\"Deadline appears urgent but is unclear.\");\n  } else if (sensitivity === 'low' && deadlineUnclear && input._debug_source_quality === 'low') {\n    reasons.push(\"Deadline appears urgent but is unclear.\");\n  }\n}\n\n// 3. Compensation / Financial Ambiguity (Category 4)\nconst compWords = ['stipend', 'salary', 'compensation', 'paid', 'unpaid', 'equity', 'commission', 'negotiable', 'exposure', 'revenue share'];\nconst hasCompWord = compWords.some(word => sourceText.includes(word));\nconst isCompAmbiguous = hasCompWord && (\n  sourceText.includes('negotiable') || \n  sourceText.includes('competitive') || \n  sourceText.includes('exposure') ||\n  sourceText.includes('depends on experience') ||\n  input.missing_or_unclear_details.some(d => d.toLowerCase().includes('compensation') || d.toLowerCase().includes('stipend') || d.toLowerCase().includes('salary')) ||\n  input.red_flags.some(rf => rf.toLowerCase().includes('compensation') || rf.toLowerCase().includes('pay') || rf.toLowerCase().includes('unpaid'))\n);\n\nif (hasCompWord) {\n  if (sensitivity === 'high' && (isCompAmbiguous || input.missing_or_unclear_details.some(d => d.toLowerCase().includes('compensation')))) {\n    reasons.push(\"Compensation details are unclear.\");\n  } else if (sensitivity === 'medium' && isCompAmbiguous) {\n    reasons.push(\"Compensation details are unclear.\");\n  } else if (sensitivity === 'low' && isCompAmbiguous && input.red_flags.some(rf => rf.toLowerCase().includes('compensation') || rf.toLowerCase().includes('unpaid'))) {\n    reasons.push(\"Compensation details are unclear.\");\n  }\n}\n\n// 4. Legal / Contract / Policy Risk (Category 5)\nconst legalWords = ['contract', 'agreement', 'nda', 'clause', 'liability', 'confidentiality', 'policy', 'legal', 'intellectual property', 'ip ownership'];\nconst hasLegalWord = legalWords.some(word => sourceText.includes(word));\nif (hasLegalWord) {\n  if (sensitivity === 'high' || sensitivity === 'medium') {\n    reasons.push(\"Legal or contractual language is present.\");\n  } else if (sensitivity === 'low' && (sourceText.includes('nda') || sourceText.includes('confidentiality') || sourceText.includes('intellectual property'))) {\n    reasons.push(\"Legal or contractual language is present.\");\n  }\n}\n\n// 5. Eligibility & Location Risk (Category 6)\nconst eligibilityWords = ['visa', 'work authorization', 'remote', 'hybrid', 'on-site', 'relocate', 'final year', 'graduates only', 'citizens only'];\nconst hasEligibilityWord = eligibilityWords.some(word => sourceText.includes(word));\nconst isEligibilityAmbiguous = hasEligibilityWord && (\n  input.missing_or_unclear_details.some(d => d.toLowerCase().includes('eligibility') || d.toLowerCase().includes('location') || d.toLowerCase().includes('work mode') || d.toLowerCase().includes('authorization')) ||\n  summaryText.includes('remote-ish') || summaryText.includes('hybrid?')\n);\n\nif (isEligibilityAmbiguous) {\n  if (sensitivity === 'high' || sensitivity === 'medium') {\n    reasons.push(\"Eligibility requirements are ambiguous.\");\n  } else if (sensitivity === 'low' && sourceText.includes('visa')) {\n    reasons.push(\"Eligibility requirements are ambiguous.\");\n  }\n}\n\n// Location verification check\nconst locationKeywords = ['remote', 'hybrid', 'on-site', 'relocate'];\nconst hasLocationWord = locationKeywords.some(word => sourceText.includes(word));\nconst isLocationVague = hasLocationWord && input.missing_or_unclear_details.some(d => d.toLowerCase().includes('location') || d.toLowerCase().includes('work mode'));\n\nif (isLocationVague) {\n  if (sensitivity === 'high' || (sensitivity === 'medium' && input._debug_source_quality !== 'high')) {\n    reasons.push(\"Location or work mode needs verification.\");\n  }\n}\n\n// 6. External Communication Risk (Category 7)\nconst isExternalCommunicationSensitive = followUpText && \n  (followUpText.includes('send') || followUpText.includes('reply') || followUpText.includes('outreach') || followUpText.includes('message')) && \n  (followUpText.includes('recruiter') || followUpText.includes('client') || followUpText.includes('outward'));\n\nif (isExternalCommunicationSensitive) {\n  if (sensitivity === 'high' || sensitivity === 'medium') {\n    reasons.push(\"External communication should be reviewed before sending.\");\n  }\n}\n\n// 7. Suspicious or Scam-like Signals (Category 8)\nconst suspiciousWords = ['registration fee', 'pay to apply', 'too good to be true', 'huge earning claims', 'contradictory compensation', 'unclear company identity'];\nconst hasSuspiciousSignal = suspiciousWords.some(word => sourceText.includes(word)) || (sourceText.includes('telegram') && sourceText.includes('earn'));\n\nif (hasSuspiciousSignal || input.red_flags.length > 0 || input._debug_source_quality === 'low') {\n  if (sensitivity === 'high' || sensitivity === 'medium' || (sensitivity === 'low' && input._debug_source_quality === 'low')) {\n    reasons.push(\"Opportunity contains suspicious or inconsistent signals.\");\n  }\n}\n\n// 8. Borderline Fit (Category 10)\nif (input.fit_assessment === 'unclear') {\n  if (sensitivity === 'high' || sensitivity === 'medium') {\n    reasons.push(\"Fit is borderline and needs judgment.\");\n  }\n}\n\n// 9. Missing critical details fallback (Category 2)\nif (input.missing_or_unclear_details && input.missing_or_unclear_details.length > 0 && reasons.length === 0) {\n  if (sensitivity === 'high' || (sensitivity === 'medium' && input.missing_or_unclear_details.length > 2)) {\n    reasons.push(\"Opportunity details are incomplete.\");\n  }\n}\n\n// deduplicate\nconst uniqueReasons = Array.from(new Set(reasons));\n\n// cap at 3\nconst cappedReasons = uniqueReasons.slice(0, 3);\n\n// join with semicolon\nconst review_reason = cappedReasons.join('; ');\nconst needs_human_review = cappedReasons.length > 0;\n\nreturn {\n  json: {\n    ...input,\n    needs_human_review,\n    review_reason: review_reason || \"\"\n  }\n};"
+      },
+      "id": "e674b998-fdfc-4cb3-8bb3-ee97bbf62e75",
+      "name": "Human Review Override",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        140
+      ],
+      "notes": "Calculates normalized human review reasons and applies final review override flags.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return {\n  json: {\n    \"opportunity_summary\": \"Input validation failed. Please provide a more complete opportunity description.\",\n    \"opportunity_type\": \"other\",\n    \"fit_assessment\": \"unclear\",\n    \"fit_reason\": \"Not enough valid input was provided.\",\n    \"key_requirements\": [],\n    \"missing_or_unclear_details\": [],\n    \"red_flags\": [],\n    \"recommended_next_steps\": [],\n    \"application_assets_needed\": [],\n    \"follow_up_suggestion\": \"\",\n    \"priority_level\": \"low\",\n    \"deadline_signal\": \"none\",\n    \"needs_human_review\": true,\n    \"review_reason\": \"Opportunity text missing or too short.\"\n  }\n};"
+      },
+      "id": "8bb3e674-fdfc-4cb3-a5e9-ee97bbf62e78",
+      "name": "Format Invalid Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const item = $input.item.json;\n\n// Explicitly clean up and omit all '_debug_' prefixed internal fields\nreturn {\n  json: {\n    \"opportunity_summary\": (item.opportunity_summary || '').trim() || 'No opportunity summary available.',\n    \"opportunity_type\": item.opportunity_type || 'other',\n    \"fit_assessment\": item.fit_assessment || 'unclear',\n    \"fit_reason\": (item.fit_reason || '').trim() || 'No fit assessment reason available.',\n    \"key_requirements\": Array.isArray(item.key_requirements) ? item.key_requirements : [],\n    \"missing_or_unclear_details\": Array.isArray(item.missing_or_unclear_details) ? item.missing_or_unclear_details : [],\n    \"red_flags\": Array.isArray(item.red_flags) ? item.red_flags : [],\n    \"recommended_next_steps\": Array.isArray(item.recommended_next_steps) ? item.recommended_next_steps : [],\n    \"application_assets_needed\": Array.isArray(item.application_assets_needed) ? item.application_assets_needed : [],\n    \"follow_up_suggestion\": (item.follow_up_suggestion || '').trim() || 'No follow-up suggestions generated.',\n    \"priority_level\": item.priority_level || 'low',\n    \"deadline_signal\": item.deadline_signal || 'none',\n    \"needs_human_review\": typeof item.needs_human_review === 'boolean' ? item.needs_human_review : true,\n    \"review_reason\": item.review_reason || (item.needs_human_review ? 'Requires human review.' : '')\n  }\n};"
+      },
+      "id": "31b2a2e7-cf6d-4bb3-8bb3-ee97bbf62e76",
+      "name": "Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        240
+      ],
+      "notes": "Compiles valid or invalid branches into the exact JSON response contract and strips debug fields.",
+      "notesInFlow": true
+    },
+    {
+      "parameters": {
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "d132a2c7-ef6d-4bb3-8cb3-ee97bbf62e77",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        2920,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Provider Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Provider Config": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "If Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Valid": {
+      "main": [
+        [
+          {
+            "node": "Prep Extraction Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Invalid Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Extraction Request": {
+      "main": [
+        [
+          {
+            "node": "AI: Extract Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Extract Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Parse Opportunity Extraction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Opportunity Extraction": {
+      "main": [
+        [
+          {
+            "node": "Prep Fit Analysis Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Fit Analysis Request": {
+      "main": [
+        [
+          {
+            "node": "AI: Assess Fit and Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Assess Fit and Actions": {
+      "main": [
+        [
+          {
+            "node": "Parse Fit Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Fit Analysis": {
+      "main": [
+        [
+          {
+            "node": "Identify Missing Critical Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Identify Missing Critical Fields": {
+      "main": [
+        [
+          {
+            "node": "Human Review Override",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Human Review Override": {
+      "main": [
+        [
+          {
+            "node": "Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Invalid Input": {
+      "main": [
+        [
+          {
+            "node": "Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b182cd3a-7a52-4751-863a-bb9640498a44",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "id": "opportunity-os",
+  "tags": []
+}
